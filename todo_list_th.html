@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>To-do List | รายการงานของฉัน</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#f3f5fb;color:#20243a}
+  .wrap{max-width:760px;margin:40px auto;padding:20px}
+  .app{background:#fff;border-radius:22px;padding:28px;box-shadow:0 12px 40px #25315b14}
+  h1{margin:0 0 6px;font-size:30px}
+  .sub{margin:0 0 24px;color:#737990}
+  form{display:grid;grid-template-columns:1fr 160px auto;gap:10px}
+  input,button{font:inherit;border-radius:11px;padding:12px;border:1px solid #dce1ee}
+  input:focus{outline:2px solid #aab8ff;border-color:#6479ee}
+  button{cursor:pointer;border:0;background:#5368e8;color:white;font-weight:600}
+  button:hover{filter:brightness(.96)}
+  .stats{display:flex;gap:12px;margin:22px 0}
+  .stat{flex:1;background:#f5f6ff;padding:12px;border-radius:13px;text-align:center}
+  .stat strong{display:block;font-size:22px;color:#5368e8}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .toolbar button{background:#eef0fa;color:#505875;padding:8px 13px}
+  .toolbar button.active{background:#5368e8;color:white}
+  ul{list-style:none;padding:0;margin:0}
+  li{display:flex;align-items:center;gap:12px;padding:14px 4px;border-bottom:1px solid #edf0f6}
+  li:last-child{border-bottom:0}
+  .check{width:20px;height:20px;accent-color:#5368e8;flex:none}
+  .task{flex:1;min-width:0}
+  .task-name{overflow-wrap:anywhere}
+  .due{font-size:12px;color:#858ba0;margin-top:4px}
+  .done .task-name{text-decoration:line-through;color:#999}
+  .actions{display:flex;gap:6px}
+  .actions button{padding:7px 10px;font-size:13px}
+  .edit{background:#eef0fa;color:#505875}
+  .delete{background:#fff0f0;color:#c34b55}
+  .empty{text-align:center;color:#9298aa;padding:30px 10px}
+  .hint{font-size:12px;color:#969bad;margin-top:18px;text-align:center}
+  @media(max-width:600px){.wrap{margin:10px auto;padding:12px}.app{padding:20px}form{grid-template-columns:1fr 1fr}form input:first-child{grid-column:1/-1}form button{grid-column:1/-1}.stats{gap:7px}.stat{padding:10px 5px}.actions{flex-direction:column}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <main class="app">
+    <h1>📝 รายการงานของฉัน</h1>
+    <p class="sub">จดงาน จัดการกำหนดส่ง และติดตามงานที่ทำเสร็จแล้ว</p>
+    <form id="taskForm">
+      <input id="taskInput" type="text" placeholder="พิมพ์งานที่ต้องทำ..." maxlength="120" required>
+      <input id="dateInput" type="date" aria-label="วันกำหนดส่ง">
+      <button type="submit" id="submitBtn">+ เพิ่มงาน</button>
+    </form>
+    <section class="stats">
+      <div class="stat"><strong id="totalCount">0</strong><span>งานทั้งหมด</span></div>
+      <div class="stat"><strong id="pendingCount">0</strong><span>ยังไม่เสร็จ</span></div>
+      <div class="stat"><strong id="doneCount">0</strong><span>เสร็จแล้ว</span></div>
+    </section>
+    <div class="toolbar" aria-label="ตัวกรองงาน">
+      <button type="button" class="active" data-filter="all">ทั้งหมด</button>
+      <button type="button" data-filter="pending">ยังไม่เสร็จ</button>
+      <button type="button" data-filter="done">เสร็จแล้ว</button>
+    </div>
+    <ul id="taskList"></ul>
+    <p class="hint">ข้อมูลจะถูกบันทึกไว้ในเบราว์เซอร์ของอุปกรณ์นี้</p>
+  </main>
+</div>
+<script>
+const STORAGE_KEY = "simple-todo-th-v1";
+let tasks = [];
+try { tasks = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); } catch { tasks = []; }
+let filter = "all";
+let editingId = null;
+
+const form = document.getElementById("taskForm");
+const taskInput = document.getElementById("taskInput");
+const dateInput = document.getElementById("dateInput");
+const submitBtn = document.getElementById("submitBtn");
+const list = document.getElementById("taskList");
+
+function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks)); }
+function render(){
+  document.getElementById("totalCount").textContent = tasks.length;
+  document.getElementById("pendingCount").textContent = tasks.filter(t=>!t.done).length;
+  document.getElementById("doneCount").textContent = tasks.filter(t=>t.done).length;
+  list.innerHTML = "";
+  const shown = tasks.filter(t => filter==="all" || (filter==="done" ? t.done : !t.done));
+  if(!shown.length){
+    const li=document.createElement("li"); li.className="empty";
+    li.textContent = tasks.length ? "ไม่มีรายการในหมวดนี้" : "ยังไม่มีงาน เพิ่มงานแรกของคุณได้เลย!";
+    list.appendChild(li); return;
+  }
+  shown.forEach(t=>{
+    const li=document.createElement("li");
+    if(t.done) li.classList.add("done");
+    const check=document.createElement("input");
+    check.type="checkbox"; check.className="check"; check.checked=t.done;
+    check.setAttribute("aria-label","ทำเครื่องหมายงานเสร็จ");
+    check.addEventListener("change",()=>{t.done=check.checked;save();render();});
+    const info=document.createElement("div"); info.className="task";
+    const name=document.createElement("div"); name.className="task-name"; name.textContent=t.name;
+    info.appendChild(name);
+    if(t.date){
+      const due=document.createElement("div"); due.className="due";
+      due.textContent="กำหนดส่ง: "+new Date(t.date+"T00:00:00").toLocaleDateString("th-TH",{year:"numeric",month:"short",day:"numeric"});
+      info.appendChild(due);
+    }
+    const actions=document.createElement("div"); actions.className="actions";
+    const edit=document.createElement("button"); edit.type="button"; edit.className="edit"; edit.textContent="แก้ไข";
+    edit.addEventListener("click",()=>startEdit(t.id));
+    const del=document.createElement("button"); del.type="button"; del.className="delete"; del.textContent="ลบ";
+    del.addEventListener("click",()=>{if(confirm("ต้องการลบงานนี้ใช่หรือไม่?")){tasks=tasks.filter(x=>x.id!==t.id);if(editingId===t.id)resetForm();save();render();}});
+    actions.append(edit,del); li.append(check,info,actions); list.appendChild(li);
+  });
+}
+function resetForm(){editingId=null;form.reset();submitBtn.textContent="+ เพิ่มงาน";}
+function startEdit(id){
+  const t=tasks.find(x=>x.id===id); if(!t)return;
+  editingId=id;taskInput.value=t.name;dateInput.value=t.date||"";
+  submitBtn.textContent="บันทึกการแก้ไข";taskInput.focus();
+}
+form.addEventListener("submit",e=>{
+  e.preventDefault();
+  const name=taskInput.value.trim(); if(!name)return;
+  if(editingId!==null){
+    const t=tasks.find(x=>x.id===editingId);
+    if(t){t.name=name;t.date=dateInput.value;}
+  }else{
+    tasks.unshift({id:Date.now()+Math.random(),name,date:dateInput.value,done:false});
+  }
+  save();resetForm();render();
+});
+document.querySelectorAll("[data-filter]").forEach(btn=>{
+  btn.addEventListener("click",()=>{
+    filter=btn.dataset.filter;
+    document.querySelectorAll("[data-filter]").forEach(b=>b.classList.toggle("active",b===btn));
+    render();
+  });
+});
+render();
+</script>
+</body>
+</html>
